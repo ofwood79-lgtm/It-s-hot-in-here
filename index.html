@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Quiz Compatibilité — Duo</title>
+  <style>
+    :root { --bg:#0f0f12; --card:#17171c; --ink:#e9e9ee; --muted:#a7a7b0; --accent:#7c5cff; --ok:#3ddc97; --warn:#ffb703; --bad:#ff6b6b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; color:var(--ink); background: radial-gradient(1200px 800px at 100% -10%, #1a1a22 0%, #0f0f12 60%); }
+    .wrap { max-width: 860px; margin: 24px auto; padding: 16px; }
+    .card { background: var(--card); border: 1px solid #24242c; border-radius: 18px; padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    h1 { margin: 0 0 10px; font-size: 1.6rem; line-height:1.2 }
+    p.lead { color: var(--muted); margin-top: 4px; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; }
+    .field { flex:1 1 200px; display:flex; flex-direction:column; gap:6px; }
+    input[type="text"], select { background:#0e0e12; color:var(--ink); border:1px solid #2b2b34; border-radius: 10px; padding: 10px 12px; font-size: 15px; }
+    button { background: var(--accent); color:white; border:0; padding: 11px 14px; border-radius: 12px; font-weight: 600; cursor:pointer; }
+    button.ghost { background: #252532; }
+    button.inline { padding:8px 10px; font-size: 13px; border-radius: 10px; }
+    .q { margin: 14px 0 10px; font-weight: 600; }
+    .opts { display:flex; flex-direction:column; gap:8px; }
+    .opt { border:1px solid #2b2b34; border-radius: 12px; padding: 10px 12px; background:#111119; display:flex; align-items:center; gap:10px; cursor:pointer; }
+    .opt input { transform: scale(1.1); }
+    .opt.selected { outline: 2px solid var(--accent); background: #151527; }
+    .progress { width:100%; height: 10px; background:#23232b; border-radius:999px; overflow:hidden; margin: 10px 0 4px; }
+    .bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--bad), var(--warn), var(--ok)); transition: width .35s ease; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .pill { display:inline-block; padding:4px 8px; border-radius:999px; background:#23232f; color:#d8d8df; font-size:12px; border:1px solid #2f2f3a; }
+    .result { border-left: 4px solid var(--accent); padding-left: 12px; }
+    .grid2 { display:grid; grid-template-columns: 1fr; gap:12px; }
+    @media(min-width:760px){ .grid2 { grid-template-columns: 1fr 1fr; } }
+    .share { display:flex; gap:8px; flex-wrap:wrap; }
+    code.copy { user-select: all; background:#0e0e14; border:1px dashed #2a2a34; padding:8px; border-radius:10px; font-size:12px; color:#cfcfe8; }
+    a { color:#c7b7ff; text-decoration: none; }
+    footer { margin: 18px 0 8px; color: var(--muted); font-size: 12px; text-align:center; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Quiz de compatibilité 💞</h1>
+    <p class="lead">Répondez chacun.e à votre tour. Le lien se partage automatiquement pour comparer vos réponses et calculer votre % de compatibilité. À la fin, vous obtenez un message <em>sexy-taquin</em> adapté au score.</p>
+
+    <div id="gate">
+      <div class="row">
+        <div class="field">
+          <label>Ton prénom (optionnel)</label>
+          <input id="name" type="text" placeholder="Ex.: Marie, Ben" />
+        </div>
+        <div class="field">
+          <label>Ton rôle</label>
+          <select id="role">
+            <option value="auto">Auto-détection (recommandé)</option>
+            <option value="a">Personne A</option>
+            <option value="b">Personne B</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+        <button id="start">Commencer</button>
+        <span class="muted">Astuce : si tu as reçu un lien, clique simplement sur <strong>Commencer</strong> et réponds.</span>
+      </div>
+    </div>
+
+    <div id="quiz" style="display:none; margin-top:12px;"></div>
+
+    <div id="nav" style="display:none; margin-top:12px; display:flex; gap:8px; align-items:center;">
+      <button id="prev" class="ghost">◀︎ Précédent</button>
+      <button id="next">Suivant ▶︎</button>
+      <span class="pill" id="steppill">1 / 25</span>
+    </div>
+
+    <div id="after" style="display:none; margin-top:12px;">
+      <h2>Partage & comparaison</h2>
+      <p class="muted">Envoie ce lien à l’autre personne. Dès que vous avez tous les deux répondu, la compatibilité apparaît.</p>
+      <div class="share">
+        <code class="copy" id="sharelink"></code>
+        <button class="inline" id="copybtn">Copier</button>
+        <a id="openbtn" class="inline pill" target="_blank" rel="noopener">Ouvrir le lien</a>
+      </div>
+      <div id="compare" style="margin-top:16px;"></div>
+    </div>
+  </div>
+
+  <footer>Fichier autonome. Aucun serveur requis. Vos réponses sont seulement encodées dans l’URL que vous décidez de partager.</footer>
+</div>
+
+<script>
+/* =========================
+   1) Définition du questionnaire
+   - 25 questions, 3 choix chacune
+   - Pour ajuster : modifie le tableau 'QUESTIONS'
+   ========================= */
+
+const QUESTIONS = [
+  { t:"Quand le désir monte, tu préfères…", o:["Prendre le contrôle","Te laisser guider","Un vrai duel"], k:["A","B","C"] },
+  { t:"Lieu qui t’excite le plus :", o:["Un endroit public risqué","Ton lit avec ambiance","Un lieu inattendu"], k:["A","B","C"] },
+  { t:"Découvrir un fantasme surprenant chez l’autre :", o:["Tu veux tout savoir","Tu veux l’essayer","Tu fais le choqué mais t’adores"], k:["A","B","C"] },
+  { t:"Préliminaires :", o:["Longs et lents","Brèves mais intenses","Un mix des deux"], k:["A","B","C"] },
+  { t:"La nudité pour toi :", o:["Une libération","Un outil de séduction","Une arme de domination"], k:["A","B","C"] },
+  { t:"La meilleure vibe :", o:["Bougies & musique","Spontané & sauvage","Jeu de rôle léger"], k:["A","B","C"] },
+  { t:"Le baiser idéal :", o:["Profond et lent","Taquin et mordillé","Urgent et assumé"], k:["A","B","C"] },
+  { t:"Timing préféré :", o:["Matinal","Soir tard","Quand l’envie frappe"], k:["A","B","C"] },
+  { t:"Initiative :", o:["Tu pars le bal","Tu réponds au signal","Chacun son tour, rituel"], k:["A","B","C"] },
+  { t:"Communication :", o:["Tout dire clairement","Guides par le corps","Codes & regards"], k:["A","B","C"] },
+  { t:"Après-câlin :", o:["Câlins & dodo","Snack & rire","Douche ensemble"], k:["A","B","C"] },
+  { t:"Priorité :", o:["Connexion émotionnelle","Jeu & chimie","Exploration & apprentissage"], k:["A","B","C"] },
+  { t:"Un massage de l’autre t’amène surtout :", o:["À t’abandonner","À allumer la suite","À guider la pression"], k:["A","B","C"] },
+  { t:"Premier soir :", o:["Jamais","Ça dépend de la vibe","Probable si connexion"], k:["A","B","C"] },
+  { t:"Rythme :", o:["Lent & profond","Rapide & explosif","Montagnes russes"], k:["A","B","C"] },
+  { t:"Jeu de pouvoir :", o:["Plutôt dominant.e","Plutôt réceptif.ve","Switch selon l’énergie"], k:["A","B","C"] },
+  { t:"Expérimentation :", o:["Par petites touches","Par saisons complètes","À l’instinct du moment"], k:["A","B","C"] },
+  { t:"French kiss (l’importance) :", o:["Essentiel, fondation","Très important","Bonus, mais pas vital"], k:["A","B","C"] },
+  { t:"Musique :", o:["Playlist dédiée","Silence parlant","Ce qu’il y a déjà"], k:["A","B","C"] },
+  { t:"Lumière :", o:["Tamisée","Noir quasi total","Claire & assumée"], k:["A","B","C"] },
+  { t:"Fréquence idéale :", o:["Moins mais mémorable","Régulier, naturel","Souvent, sans se forcer"], k:["A","B","C"] },
+  { t:"Accessoires :", o:["Minimaliste","Sélection fine","Boîte à surprises"], k:["A","B","C"] },
+  { t:"Humour dans l’intimité :", o:["Un peu, jamais lourd","Oui, ça détend","Pas mon truc"], k:["A","B","C"] },
+  { t:"Sens préféré :", o:["Toucher/peau","Bouche/goût","Oreille/sons"], k:["A","B","C"] },
+  { t:"Énergie globale :", o:["Tendresse sensuelle","Chimie ludique","Tempête assumée"], k:["A","B","C"] },
+];
+// Scores : on calcule la similarité A/B/C -> 0,1,2 et distance.
+// Même choix = 1 point ; adjacent = 0.5 ; opposé = 0.
+const choiceIndex = c => ({A:0,B:1,C:2}[c]);
+const simScore = (c1, c2) => {
+  if (!c1 || !c2) return 0;
+  const d = Math.abs(choiceIndex(c1) - choiceIndex(c2));
+  return d === 0 ? 1 : d === 1 ? 0.5 : 0;
+};
+
+/* =========================
+   2) Helpers URL / encodage
+   ========================= */
+const enc = s => btoa(encodeURIComponent(s));
+const dec = s => { try { return decodeURIComponent(atob(s)); } catch { return ""; } };
+
+// Réponses -> string "ABCCBA..."
+const packAnswers = arr => (arr || []).join("");
+const unpackAnswers = s => (s || "").split("").map(x => (["A","B","C"].includes(x)?x:""));
+
+function getParams(){
+  const u = new URL(location.href);
+  return {
+    a: u.searchParams.get("a") || "",
+    b: u.searchParams.get("b") || "",
+    n1: u.searchParams.get("n1") || "", // name A
+    n2: u.searchParams.get("n2") || "", // name B
+  };
+}
+function buildLink({a,b,n1,n2}){
+  const url = new URL(location.href.split("#")[0]);
+  url.search = "";
+  if (a) url.searchParams.set("a", a);
+  if (b) url.searchParams.set("b", b);
+  if (n1) url.searchParams.set("n1", enc(n1));
+  if (n2) url.searchParams.set("n2", enc(n2));
+  return url.toString();
+}
+
+/* =========================
+   3) Rendu du quiz
+   ========================= */
+const el = sel => document.querySelector(sel);
+const gate = el("#gate");
+const quizEl = el("#quiz");
+const nav = el("#nav");
+const after = el("#after");
+const shareLinkEl = el("#sharelink");
+const copyBtn = el("#copybtn");
+const openBtn = el("#openbtn");
+const compareEl = el("#compare");
+const stepPill = el("#steppill");
+
+let current = 0;
+let answers = Array(QUESTIONS.length).fill("");
+let myRole = "auto";
+let myName = "";
+
+function renderStep(i){
+  quizEl.innerHTML = "";
+  const q = QUESTIONS[i];
+  const wrap = document.createElement("div");
+  const title = document.createElement("div");
+  title.className = "q";
+  title.textContent = `${i+1}. ${q.t}`;
+  wrap.appendChild(title);
+
+  const opts = document.createElement("div");
+  opts.className = "opts";
+  q.o.forEach((label, idx) => {
+    const key = q.k[idx]; // "A" / "B" / "C"
+    const row = document.createElement("label");
+    row.className = "opt";
+    row.dataset.key = key;
+
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "q" + i;
+    input.value = key;
+    input.checked = (answers[i] === key);
+
+    const span = document.createElement("span");
+    span.textContent = `${["A","B","C"][idx]}) ${label}`;
+
+    row.appendChild(input);
+    row.appendChild(span);
+    row.addEventListener("click", () => {
+      answers[i] = key;
+      [...opts.children].forEach(c => c.classList.toggle("selected", c.dataset.key === key));
+      updateProgress();
+    });
+    if (answers[i] === key) row.classList.add("selected");
+    opts.appendChild(row);
+  });
+  wrap.appendChild(opts);
+
+  // petite barre de progression locale
+  const prog = document.createElement("div");
+  prog.className = "progress";
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  const done = answers.filter(Boolean).length;
+  bar.style.width = `${Math.round(100 * done / QUESTIONS.length)}%`;
+  prog.appendChild(bar);
+  wrap.appendChild(prog);
+
+  const hint = document.createElement("div");
+  hint.className = "muted";
+  hint.textContent = `Progression : ${done}/${QUESTIONS.length}`;
+  wrap.appendChild(hint);
+
+  quizEl.appendChild(wrap);
+  stepPill.textContent = `${i+1} / ${QUESTIONS.length}`;
+}
+
+function updateProgress(){
+  const done = answers.filter(Boolean).length;
+  stepPill.textContent = `${current+1} / ${QUESTIONS.length}`;
+  if(done === QUESTIONS.length){
+    el("#next").textContent = "Terminer ✓";
+  } else {
+    el("#next").textContent = "Suivant ▶︎";
+  }
+}
+
+function finishAndShare(){
+  // Détermine rôle automatiquement si besoin
+  const params = getParams();
+  let role = myRole;
+  if (role === "auto"){
+    // Si l’URL contient déjà 'a', on devient B, sinon A
+    role = params.a ? "b" : "a";
+  }
+  // Encode réponses
+  const packed = packAnswers(answers);
+  const encoded = enc(packed);
+  let a = params.a || "";
+  let b = params.b || "";
+  let n1 = params.n1 || "";
+  let n2 = params.n2 || "";
+
+  if (role === "a"){ a = encoded; n1 = myName ? enc(myName) : n1; }
+  else { b = encoded; n2 = myName ? enc(myName) : n2; }
+
+  const link = buildLink({a,b,n1,n2});
+  shareLinkEl.textContent = link;
+  openBtn.href = link;
+
+  // Si les deux présents -> comparer tout de suite
+  compareEl.innerHTML = "";
+  if (a && b){
+    const res = computeCompatibility(dec(a), dec(b));
+    renderComparison(res, compareEl, n1, n2);
+  } else {
+    compareEl.innerHTML = `<p class="muted">Envoie le lien. Lorsque l’autre aura terminé, revenez sur ce lien : la comparaison s’affichera automatiquement.</p>`;
+  }
+
+  gate.style.display = "none";
+  quizEl.style.display = "none";
+  nav.style.display = "none";
+  after.style.display = "block";
+}
+
+function computeCompatibility(aStr, bStr){
+  const A = unpackAnswers(aStr);
+  const B = unpackAnswers(bStr);
+  let score = 0;
+  let max = QUESTIONS.length; // 1 point max par question
+  let breakdown = [];
+  for (let i=0;i<QUESTIONS.length;i++){
+    const s = simScore(A[i], B[i]);
+    score += s;
+    breakdown.push({i, a:A[i], b:B[i], s});
+  }
+  const pct = Math.round(100 * score / max);
+  return { pct, breakdown };
+}
+
+function flavorParagraph(pct, nameA, nameB){
+  const A = nameA ? dec(nameA) : "A";
+  const B = nameB ? dec(nameB) : "B";
+  if (pct < 45){
+    return {
+      tone:"compatibilité basse",
+      color:"var(--bad)",
+      msg:`${A} et ${B}, vous n’êtes pas jumeaux cosmiques… et c’est correct. La tension entre vos styles peut créer des étincelles courtes mais mémorables. Si vous jouez carte sur table (clarté, consentement, humour), vous pouvez transformer vos différences en terrain de jeu. Sinon, zéro stress : un café, un french bien senti, et on voit si la magie veut défier les statistiques.`
+    };
+  }
+  if (pct < 71){
+    return {
+      tone:"compatibilité moyenne",
+      color:"var(--warn)",
+      msg:`Beau mélange ${A} × ${B}. Vous vibrez pas pareil sur tout, mais il y a un fil conducteur : curiosité et attirance assumée. En misant sur le rythme commun (signaux clairs, baisers qui parlent, un brin d’audace), ça peut passer de “prometteur” à “dangereusement délicieux”. Donnez-vous permission d’explorer — sans vous prendre trop au sérieux.`
+    };
+  }
+  return {
+    tone:"compatibilité élevée",
+    color:"var(--ok)",
+    msg:`Vous deux, c’est un aimant. ${A} et ${B}, même langage, même appétit — ça se sent. Gardez l’intensité, ancrez la tendresse, et laissez l’humour ventiler la chaleur. Un french profond, un regard qui dit “encore”, et un rendez-vous qui ne finit pas tout de suite. Bref : duo prêt à faire des ravages (avec élégance).`
+  };
+}
+
+function renderComparison(res, mount, n1, n2){
+  const head = document.createElement("div");
+  head.innerHTML = `
+    <div style="margin:8px 0 12px;">
+      <div class="progress"><div class="bar" style="width:${res.pct}%"></div></div>
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <div><span class="pill">Compatibilité</span></div>
+        <div style="font-weight:700; font-size:20px;">${res.pct}%</div>
+      </div>
+    </div>
+  `;
+  mount.appendChild(head);
+
+  const flavor = flavorParagraph(res.pct, n1, n2);
+  const block = document.createElement("div");
+  block.className = "result";
+  block.innerHTML = `
+    <div style="display:flex; align-items:center; gap:8px; margin:8px 0;">
+      <span class="pill" style="border-color:${flavor.color}; color:${flavor.color}">${flavor.tone}</span>
+      <span class="muted">message personnalisé</span>
+    </div>
+    <p style="margin:8px 0 0;">${flavor.msg}</p>
+  `;
+  mount.appendChild(block);
+
+  // Détails optionnels
+  const det = document.createElement("details");
+  det.style.marginTop = "12px";
+  const sum = document.createElement("summary");
+  sum.textContent = "Voir les détails par question";
+  det.appendChild(sum);
+  const list = document.createElement("div");
+  list.style.marginTop = "8px";
+  res.breakdown.forEach(row => {
+    const same = row.s === 1, adj = row.s === 0.5;
+    const tone = same ? "var(--ok)" : adj ? "var(--warn)" : "var(--bad)";
+    const line = document.createElement("div");
+    line.style.cssText = `display:flex; gap:8px; align-items:center; margin:6px 0;`;
+    line.innerHTML = `
+      <span class="pill">Q${row.i+1}</span>
+      <span class="muted">A: <strong>${row.a||"—"}</strong></span>
+      <span class="muted">B: <strong>${row.b||"—"}</strong></span>
+      <span class="pill" style="color:${tone}; border-color:${tone}">${same?"match":"proche?"}</span>
+    `;
+    list.appendChild(line);
+  });
+  det.appendChild(list);
+  mount.appendChild(det);
+}
+
+/* =========================
+   4) Navigation & actions
+   ========================= */
+el("#start").addEventListener("click", () => {
+  myRole = el("#role").value;
+  myName = (el("#name").value || "").trim();
+  gate.style.display = "none";
+  quizEl.style.display = "block";
+  nav.style.display = "flex";
+  current = 0;
+  renderStep(current);
+});
+
+el("#prev").addEventListener("click", () => {
+  if (current > 0){ current--; renderStep(current); }
+});
+el("#next").addEventListener("click", () => {
+  const done = answers.filter(Boolean).length;
+  if (done < QUESTIONS.length && current < QUESTIONS.length-1){
+    current++; renderStep(current);
+  } else if (done === QUESTIONS.length){
+    finishAndShare();
+  } else {
+    // saute aux questions non répondues
+    const idx = answers.findIndex(x => !x);
+    if (idx >= 0){ current = idx; renderStep(current); }
+  }
+});
+
+copyBtn.addEventListener("click", async () => {
+  const txt = shareLinkEl.textContent.trim();
+  try {
+    await navigator.clipboard.writeText(txt);
+    copyBtn.textContent = "Copié ✓";
+    setTimeout(()=> copyBtn.textContent = "Copier", 1200);
+  } catch {
+    alert("Copie impossible ici. Sélectionne le lien et copie manuellement.");
+  }
+});
+
+/* =========================
+   5) Auto-compare si liens complets
+   ========================= */
+(function boot(){
+  const p = getParams();
+  const ready = !!(p.a && p.b);
+  if (ready){
+    // Affiche direct le résultat
+    gate.style.display = "none";
+    quizEl.style.display = "none";
+    nav.style.display = "none";
+    after.style.display = "block";
+    const link = buildLink(p);
+    shareLinkEl.textContent = link;
+    openBtn.href = link;
+    const res = computeCompatibility
